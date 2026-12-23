@@ -3,8 +3,8 @@ mod state;
 use std::sync::Mutex;
 
 use mod_api::{
-    ClientHost, ClientTickPostEvent, Corner, Hooks, KeyConflictContext, KeyRegistration,
-    Registrar, RegistrationContext, RenderGuiPostEvent, SettingSpec,
+    ClientHost, ClientTickPostEvent, Corner, Hooks, KeyConflictContext, KeyRegistration, Registrar,
+    RegistrationContext, RenderGuiPostEvent, SettingSpec,
 };
 pub use state::Mode;
 use state::{Action, AutoHoldState};
@@ -59,11 +59,7 @@ pub fn status_text(mode: Mode, interval_ms: u64) -> String {
 }
 
 pub fn status_ink(mode: Mode) -> u32 {
-    if mode.is_on() {
-        INK_ON
-    } else {
-        INK_OFF
-    }
+    if mode.is_on() { INK_ON } else { INK_OFF }
 }
 
 pub fn indicator_size(width: f32) -> [f32; 2] {
