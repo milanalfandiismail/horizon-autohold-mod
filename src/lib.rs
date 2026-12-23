@@ -135,14 +135,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn manifest_pins_client_native_mod() {
+    fn manifest_pins_wasm_client_mod() {
         let manifest = include_str!("../horizon-mod.toml");
         for expected in [
             "id = \"auto_hold\"",
             "side = \"client\"",
-            "game = \"26.3\"",
-            "horizon = \"c666da0ce8ba97d5542e9d321d40f9df10455e29\"",
-            "mixins = \"4b21053b491513f3991272cca1898e39889de06c\"",
+            "api = \"0.2\"",
+            "[wasm]",
+            "toolchain = \"1.99.1",
         ] {
             assert!(manifest.contains(expected), "missing {expected}");
         }
