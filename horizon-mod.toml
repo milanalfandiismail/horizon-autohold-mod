@@ -1,0 +1,15 @@
+id = "auto_hold"
+name = "Auto Hold"
+version = "0.1.0"
+description = "Toggle a held left-click (attack) with a keybind; shows an ON/OFF HUD indicator."
+authors = []
+# A client-side native mod: Rust in src/, compiled by the launcher against the game build [native] pins.
+api = "0.2"
+side = "client"
+# registries: "May add blocks, items, mob effects and entity types to your worlds".
+capabilities = ["registries"]
+
+[native]
+game = "26.3"
+horizon = "c666da0ce8ba97d5542e9d321d40f9df10455e29"
+mixins = "4b21053b491513f3991272cca1898e39889de06c"
