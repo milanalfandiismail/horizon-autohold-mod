@@ -1,3 +1,5 @@
 {
-  "key.auto_hold.toggle": "Toggle Auto Hold"
+  "key.auto_hold.toggle": "Toggle Auto Hold",
+  "auto_hold.setting.right_click_ms": "Right Click Interval (ms)",
+  "auto_hold.setting.right_click_ms.tooltip": "Delay between right-click clicks while Auto Hold RIGHT mode is active. Default: 500 ms."
 }

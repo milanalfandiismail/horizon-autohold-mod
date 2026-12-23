@@ -1,146 +1,164 @@
-//! Pure state machine for toggling a held left-click.
+pub const DOUBLE_CLICK_MS: u64 = 300;
 
-/// The host action to perform after one client tick.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    #[default]
+    Off,
+    Left,
+    Right,
+}
+
+impl Mode {
+    pub fn is_on(self) -> bool {
+        !matches!(self, Mode::Off)
+    }
+
+    fn other(self) -> Mode {
+        match self {
+            Mode::Left => Mode::Right,
+            Mode::Right => Mode::Left,
+            Mode::Off => Mode::Off,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
     None,
-    /// Hold `key.attack` down, and click it once to start attacking/breaking.
-    Apply,
-    /// Let go of the mod's hold on `key.attack`.
-    Release,
+    ApplyLeft,
+    ReleaseLeft,
+    ClickRight,
 }
 
-/// Tracks whether auto-hold is enabled and whether our hold is currently applied.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct AutoHoldState {
-    enabled: bool,
+    mode: Mode,
     applied: bool,
     key_down: bool,
+    pending_left_since: Option<u64>,
+    off_since: Option<(u64, Mode)>,
+    last_right_click: Option<u64>,
 }
 
 impl AutoHoldState {
-    pub fn enabled(&self) -> bool {
-        self.enabled
+    pub fn mode(&self) -> Mode {
+        self.mode
     }
 
-    /// Advances the state by one client tick.
-    ///
-    /// `key_down` is the current state of the toggle key; only a fresh press toggles, so holding
-    /// the key (and its auto-repeat) does not flip auto-hold every tick. `playing` is false while
-    /// a screen or overlay is open: the game releases held mappings then, so a re-open reapplies
-    /// the hold if auto-hold is still enabled.
-    pub fn step(&mut self, key_down: bool, playing: bool) -> Action {
-        let key_pressed = key_down && !self.key_down;
+    pub fn apply_failed(&mut self) {
+        self.applied = false;
+    }
+
+    pub fn step(
+        &mut self,
+        key_down: bool,
+        playing: bool,
+        now_ms: u64,
+        right_click_ms: u64,
+    ) -> Action {
+        let pressed = key_down && !self.key_down;
         self.key_down = key_down;
 
-        if key_pressed && playing {
-            self.enabled = !self.enabled;
-        }
-
         if !playing {
+            self.pending_left_since = None;
+            self.off_since = None;
+            self.last_right_click = None;
             self.applied = false;
             return Action::None;
         }
 
-        match (self.enabled, self.applied) {
-            (true, false) => {
-                self.applied = true;
-                Action::Apply
+        if pressed {
+            match self.mode {
+                Mode::Off => {
+                    if let Some((since, from)) = self.off_since.take() {
+                        if now_ms.saturating_sub(since) <= DOUBLE_CLICK_MS && from != Mode::Off {
+                            return self.start(from.other(), now_ms);
+                        }
+                    }
+                    if let Some(since) = self.pending_left_since.take() {
+                        if now_ms.saturating_sub(since) <= DOUBLE_CLICK_MS {
+                            return self.start(Mode::Right, now_ms);
+                        }
+                    }
+                    self.pending_left_since = Some(now_ms);
+                    return Action::None;
+                }
+                Mode::Left | Mode::Right => {
+                    let from = self.mode;
+                    self.mode = Mode::Off;
+                    self.applied = false;
+                    self.off_since = Some((now_ms, from));
+                    self.pending_left_since = None;
+                    self.last_right_click = None;
+                    return if from == Mode::Left {
+                        Action::ReleaseLeft
+                    } else {
+                        Action::None
+                    };
+                }
             }
-            (false, true) => {
-                self.applied = false;
-                Action::Release
+        }
+
+        if self.mode == Mode::Off {
+            if let Some(since) = self.pending_left_since {
+                if now_ms.saturating_sub(since) > DOUBLE_CLICK_MS {
+                    return self.start(Mode::Left, now_ms);
+                }
             }
-            _ => Action::None,
+            if let Some((since, _)) = self.off_since {
+                if now_ms.saturating_sub(since) > DOUBLE_CLICK_MS {
+                    self.off_since = None;
+                }
+            }
+            return Action::None;
+        }
+
+        match self.mode {
+            Mode::Left => {
+                if !self.applied {
+                    self.applied = true;
+                    Action::ApplyLeft
+                } else {
+                    Action::None
+                }
+            }
+            Mode::Right => {
+                let interval = right_click_ms.max(1);
+                let due = match self.last_right_click {
+                    None => true,
+                    Some(last) if now_ms < last => true,
+                    Some(last) => now_ms - last >= interval,
+                };
+                if due {
+                    self.last_right_click = Some(now_ms);
+                    Action::ClickRight
+                } else {
+                    Action::None
+                }
+            }
+            Mode::Off => unreachable!(),
         }
     }
 
-    /// The host refused to apply the hold (for example, no world was available after a race).
-    /// Clear `applied` so the next tick retries while auto-hold is still enabled.
-    pub fn apply_failed(&mut self) {
+    fn start(&mut self, mode: Mode, now_ms: u64) -> Action {
+        self.pending_left_since = None;
+        self.off_since = None;
         self.applied = false;
+        self.last_right_click = None;
+        self.mode = mode;
+        match mode {
+            Mode::Off => Action::None,
+            Mode::Left => {
+                self.applied = true;
+                Action::ApplyLeft
+            }
+            Mode::Right => {
+                self.last_right_click = Some(now_ms);
+                Action::ClickRight
+            }
+        }
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn starts_disabled_and_idle() {
-        let mut state = AutoHoldState::default();
-        assert!(!state.enabled);
-        assert!(!state.applied);
-        assert_eq!(state.step(false, true), Action::None);
-    }
-
-    #[test]
-    fn fresh_press_enables_and_applies_once() {
-        let mut state = AutoHoldState::default();
-
-        assert_eq!(state.step(true, true), Action::Apply);
-        assert!(state.enabled);
-        assert!(state.applied);
-        assert_eq!(state.step(true, true), Action::None);
-        assert_eq!(state.step(false, true), Action::None);
-        assert_eq!(state.step(false, true), Action::None);
-    }
-
-    #[test]
-    fn second_fresh_press_disables_and_releases_once() {
-        let mut state = AutoHoldState::default();
-
-        assert_eq!(state.step(true, true), Action::Apply);
-        assert_eq!(state.step(false, true), Action::None);
-        assert_eq!(state.step(true, true), Action::Release);
-        assert!(!state.enabled);
-        assert!(!state.applied);
-        assert_eq!(state.step(false, true), Action::None);
-    }
-
-    #[test]
-    fn screen_close_reapplies_when_enabled() {
-        let mut state = AutoHoldState::default();
-
-        assert_eq!(state.step(true, true), Action::Apply);
-        assert_eq!(state.step(false, false), Action::None);
-        assert!(!state.applied);
-        assert!(state.enabled);
-
-        assert_eq!(state.step(false, true), Action::Apply);
-        assert!(state.applied);
-    }
-
-    #[test]
-    fn screen_open_resets_held_key_edge() {
-        let mut state = AutoHoldState::default();
-
-        assert_eq!(state.step(false, true), Action::None);
-        assert_eq!(state.step(true, true), Action::Apply);
-        // The key is released behind a screen, then pressed again after closing it.
-        assert_eq!(state.step(false, false), Action::None);
-        assert_eq!(state.step(true, true), Action::None);
-        assert!(!state.enabled);
-        assert!(!state.applied);
-    }
-
-    #[test]
-    fn failed_apply_retries_next_tick() {
-        let mut state = AutoHoldState::default();
-
-        assert_eq!(state.step(true, true), Action::Apply);
-        state.apply_failed();
-        assert!(!state.applied);
-        assert!(state.enabled);
-        assert_eq!(state.step(false, true), Action::Apply);
-    }
-
-    #[test]
-    fn toggling_while_not_playing_does_not_touch_host() {
-        let mut state = AutoHoldState::default();
-
-        assert_eq!(state.step(true, false), Action::None);
-        assert!(!state.enabled);
-        assert_eq!(state.step(false, false), Action::None);
-    }
-}
+mod tests;
