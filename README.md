@@ -1,5 +1,7 @@
 # Auto Hold
 
+Current version: **0.2.0** (WASM client mod).
+
 Client-side Horizon mod (WASM): press **G** (rebindable in Controls) to toggle a held left-click (`key.attack`). Press again to release.
 
 - **Default key:** `G` — change it in Options → Controls → Key Binds (under Auto Hold).

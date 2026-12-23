@@ -1,6 +1,6 @@
 id = "auto_hold"
 name = "Auto Hold"
-version = "0.1.0"
+version = "0.2.0"
 description = "Toggle a held left-click (attack) with a keybind; shows an ON/OFF HUD indicator."
 authors = []
 # A client-side wasm mod: the same Rust in src/, built to mod.wasm.
@@ -10,5 +10,5 @@ side = "client"
 capabilities = ["registries"]
 
 [wasm]
-sha512 = "d0446204f566123be2f60abb2532cc69f75bc2a3f6e8c918c3eb3cdec7f02da8ca4038c6c0e409019bb5296930ec9298b0bd6e8485445f344f3151e310be0281"
+sha512 = "c1ef54ee389190bf09822b9c855a790a00b7f37e700136a0b1f4891c40a9a2b4765482ed5a45442c602544b15e4bc48b1028709087bbb5ffbc9241b07c823a60"
 toolchain = "1.99.1 58cf8f9c35b355199727627d07ae34a4e2846d67"
